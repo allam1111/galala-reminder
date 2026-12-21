@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "galala-reminder-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "triggers": {
+    "crons": [
+      "*/2 * * * *"
+    ]
+  },
+  "kv_namespaces": [
+    {
+      "binding": "REMINDER_KV",
+      "id": "01e94e31b4a64165a381a86d650e1e44"
+    }
+  ]
+}

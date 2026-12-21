@@ -1,0 +1,16 @@
+# Secrets & local runtime data (NEVER commit)
+.env
+data/
+*.db
+*.sqlite
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Node / Cloudflare Worker
+node_modules/
+cloudflare-worker/node_modules/
+cloudflare-worker/.wrangler/
+cloudflare-worker/worker-configuration.d.ts

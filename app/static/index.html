@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galala Smart Reminder — Canvas + Outlook</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --ok: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 24px 16px 60px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 16px; margin-bottom: 24px;
+      border-bottom: 1px solid var(--border); padding-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button {
+      background: var(--accent); color: #fff; border: none;
+      padding: 10px 16px; border-radius: 8px; font-weight: 600;
+      cursor: pointer; font-size: 0.9rem;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary { background: #1f2937; color: var(--text); }
+    button.secondary:hover { background: #374151; }
+    button.danger { background: var(--danger); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-val { font-size: 1.15rem; font-weight: 700; margin-top: 6px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px;
+      font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+    }
+    .badge.ok { background: rgba(16, 185, 129, 0.15); color: var(--ok); }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: var(--warn); }
+    .badge.danger { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
+    .badge.quiz { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .badge.assignment { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+    .badge.lecture { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+    .badge.event { background: rgba(156, 163, 175, 0.18); color: #d1d5db; }
+    .layout { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+    h2 { margin: 0 0 14px; font-size: 1.15rem; }
+    .event-item {
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; margin-bottom: 10px; background: #0f172a;
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    }
+    .event-title { font-weight: 600; margin: 4px 0; }
+    .event-meta { color: var(--muted); font-size: 0.85rem; }
+    .countdown { font-weight: 700; white-space: nowrap; font-size: 0.9rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+    input[type="text"], input[type="password"] {
+      width: 100%; padding: 9px 11px; border-radius: 8px;
+      border: 1px solid var(--border); background: #0b1120; color: var(--text);
+      font-size: 0.9rem;
+    }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+    .toast {
+      margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+      background: #1e293b; font-size: 0.88rem; display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Galala Smart Reminder</h1>
+        <div class="subtitle">Canvas LMS + Outlook Calendar + Mobile Ringing Alerts</div>
+      </div>
+      <div class="actions">
+        <button onclick="syncNow()">Sync Now</button>
+        <button class="danger" onclick="testRing()">Test Ring</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="stat-label">Canvas LMS</div>
+        <div class="stat-val" id="status-canvas">Checking...</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Outlook Calendar</div>
+        <div class="stat-val" id="status-outlook">Checking...</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Mobile Ring (ntfy / Telegram)</div>
+        <div class="stat-val" id="status-ring">Checking...</div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="card">
+        <h2>Upcoming Quizzes, Assignments &amp; Lectures</h2>
+        <div id="events-list">Loading...</div>
+        <hr style="border-color: var(--border); margin: 20px 0;" />
+        <h2>Weekly Lecture Schedule (جدول المحاضرات الأسبوعي)</h2>
+        <div style="display:grid; grid-template-columns: 1fr 1fr 1.3fr 1fr auto; gap:8px; margin-bottom:10px;">
+          <select id="lec_day" style="padding:8px; border-radius:8px; background:#0b1120; color:var(--text); border:1px solid var(--border);">
+            <option value="5">Saturday (السبت)</option>
+            <option value="6">Sunday (الأحد)</option>
+            <option value="0">Monday (الإثنين)</option>
+            <option value="1">Tuesday (الثلاثاء)</option>
+            <option value="2">Wednesday (الأربعاء)</option>
+            <option value="3">Thursday (الخميس)</option>
+          </select>
+          <input type="text" id="lec_time" placeholder="09:00 (24h)" />
+          <input type="text" id="lec_title" placeholder="اسم المحاضرة" />
+          <input type="text" id="lec_loc" placeholder="القاعة / المدرج" />
+          <button type="button" onclick="addLecture()">+</button>
+        </div>
+        <div id="schedule-list" class="event-meta"></div>
+      </div>
+
+      <div class="card">
+        <h2>Quick Setup (No Password Stored)</h2>
+        <form id="settings-form" onsubmit="saveSettings(event)">
+          <label>Canvas URL (e.g. https://gu.instructure.com)</label>
+          <input type="text" id="canvas_base_url" placeholder="https://..." />
+
+          <label>Canvas API Token (Account &gt; Settings &gt; New Access Token)</label>
+          <input type="password" id="canvas_api_token" placeholder="Paste token (leave blank to keep existing)" />
+
+          <label>OR Canvas Calendar Feed (.ics URL)</label>
+          <input type="text" id="canvas_ics_url" placeholder="https://.../feeds/calendars/user_xxx.ics" />
+          <div class="hint">Use .ics if Galala University disabled API Token generation.</div>
+
+          <label>ntfy.sh Topic (Free Mobile Ring App)</label>
+          <input type="text" id="ntfy_topic" placeholder="e.g. gu-ahmed-alerts-9921" />
+          <div class="hint">Install "ntfy" on Android/iOS and subscribe to this exact topic.</div>
+
+          <label>Free Telegram Voice Call (CallMeBot Username)</label>
+          <input type="text" id="callmebot_user" placeholder="e.g. @your_telegram_username" />
+          <div class="hint">Send /start to @CallMeBot_txtbot on Telegram first so it can call you for free.</div>
+
+          <label>Telegram Bot Token (Optional)</label>
+          <input type="password" id="telegram_bot_token" placeholder="123456:ABC..." />
+
+          <label>Telegram Chat ID (Optional)</label>
+          <input type="text" id="telegram_chat_id" placeholder="e.g. 987654321" />
+
+          <label>Microsoft Azure Client ID (For Outlook Sync)</label>
+          <input type="text" id="ms_client_id" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+
+          <div style="margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="submit">Save Settings</button>
+            <button type="button" class="secondary" onclick="startOutlookLogin()">Connect Outlook</button>
+          </div>
+        </form>
+        <div class="toast" id="toast"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+    function formatMinutes(mins) {
+      if (mins < 0) return `Started ${Math.abs(mins)}m ago!`;
+      if (mins < 60) return `In ${mins}m`;
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      return h >= 24 ? `In ${Math.floor(h / 24)}d ${h % 24}h` : `In ${h}h ${m}m`;
+    }
+
+    async function loadStatus() {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+
+      document.getElementById('status-canvas').innerHTML =
+        data.canvas_mode === 'not_configured'
+          ? '<span class="badge warn">Not Configured</span>'
+          : `<span class="badge ok">${data.canvas_mode}</span>`;
+
+      document.getElementById('status-outlook').innerHTML =
+        data.outlook_connected
+          ? '<span class="badge ok">Connected</span>'
+          : '<span class="badge warn">Not Connected</span>';
+
+      const ringOk = data.ntfy_configured || data.telegram_configured;
+      document.getElementById('status-ring').innerHTML =
+        ringOk
+          ? '<span class="badge ok">Ready</span>'
+          : '<span class="badge warn">Add ntfy or Telegram</span>';
+
+      const s = data.settings;
+      if (s.canvas_base_url) document.getElementById('canvas_base_url').value = s.canvas_base_url;
+      if (s.ntfy_topic) document.getElementById('ntfy_topic').value = s.ntfy_topic;
+      if (s.callmebot_user) document.getElementById('callmebot_user').value = s.callmebot_user;
+      if (s.ms_client_id) document.getElementById('ms_client_id').value = s.ms_client_id;
+    }
+
+    async function loadEvents() {
+      const res = await fetch('/api/events');
+      const data = await res.json();
+      const container = document.getElementById('events-list');
+      if (!data.events.length) {
+        container.innerHTML = '<div class="event-meta">No upcoming events yet. Configure Canvas/Outlook and click Sync Now.</div>';
+        return;
+      }
+      container.innerHTML = data.events.map(ev => {
+        const urgent = ev.minutes_left <= 120;
+        const badgeCls = ['quiz', 'assignment', 'lecture'].includes(ev.event_type) ? ev.event_type : 'event';
+        return `
+          <div class="event-item">
+            <div>
+              <span class="badge ${badgeCls}">${ev.event_type}</span>
+              <span class="event-meta" style="margin-left:6px;">${ev.source}</span>
+              <div class="event-title">${ev.title}</div>
+              <div class="event-meta">${ev.course ? ev.course + ' • ' : ''}${ev.local_time}</div>
+            </div>
+            <div class="countdown" style="color: ${urgent ? 'var(--danger)' : 'var(--ok)'}">
+              ${formatMinutes(ev.minutes_left)}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function saveSettings(e) {
+      e.preventDefault();
+      const payload = {};
+      for (const id of ['canvas_base_url', 'canvas_api_token', 'canvas_ics_url', 'ntfy_topic', 'callmebot_user', 'telegram_bot_token', 'telegram_chat_id', 'ms_client_id']) {
+        const val = document.getElementById(id).value.trim();
+        if (val) payload[id] = val;
+      }
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        showToast('Settings saved! Click Sync Now to fetch your events.');
+        loadStatus();
+      }
+    }
+
+    async function syncNow() {
+      showToast('Syncing Canvas & Outlook...');
+      const res = await fetch('/api/sync', { method: 'POST' });
+      const data = await res.json();
+      showToast(`Synced! Canvas: ${data.canvas_count}, Outlook: ${data.outlook_count}, Alerts sent: ${data.alerts_sent.length}`);
+      loadEvents();
+    }
+
+    async function testRing() {
+      const res = await fetch('/api/test-ring', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('Error: ' + (data.detail || 'Could not send test ring'));
+      } else {
+        showToast('Test ring sent via: ' + data.channels.join(', '));
+      }
+    }
+
+    async function startOutlookLogin() {
+      const res = await fetch('/api/outlook/login/start', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('Error: ' + (data.detail || 'Failed to start Outlook login'));
+        return;
+      }
+      showToast(`Open ${data.verification_uri} and enter code: ${data.user_code} (waiting for completion...)`);
+      const completeRes = await fetch('/api/outlook/login/complete', { method: 'POST' });
+      const completeData = await completeRes.json();
+      if (completeRes.ok) {
+        showToast('Outlook connected: ' + completeData.account);
+        loadStatus();
+      } else {
+        showToast('Outlook login error: ' + (completeData.detail || 'Failed'));
+      }
+    }
+
+    const DAY_NAMES = {0:'الإثنين',1:'الثلاثاء',2:'الأربعاء',3:'الخميس',4:'الجمعة',5:'السبت',6:'الأحد'};
+    let weeklyLectures = [];
+
+    async function loadSchedule() {
+      const res = await fetch('/api/schedule');
+      const data = await res.json();
+      weeklyLectures = data.lectures || [];
+      const el = document.getElementById('schedule-list');
+      if (!weeklyLectures.length) {
+        el.textContent = 'مفيش محاضرات متسجلة لسه — ضيف محاضراتك فوق وهينبهك قبلها بـ 10 دقايق.';
+        return;
+      }
+      el.innerHTML = weeklyLectures.map((l, i) =>
+        `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);">
+          <span><b>${DAY_NAMES[l.weekday] || l.weekday}</b> • ${l.start_time} — ${l.title} ${l.location ? '('+l.location+')' : ''}</span>
+          <button type="button" class="secondary" style="padding:2px 8px;font-size:0.75rem;" onclick="removeLecture(${i})">حذف</button>
+        </div>`
+      ).join('');
+    }
+
+    async function addLecture() {
+      const title = document.getElementById('lec_title').value.trim();
+      const start_time = document.getElementById('lec_time').value.trim();
+      if (!title || !start_time.includes(':')) { showToast('اكتب اسم المحاضرة والوقت مثل 09:00'); return; }
+      weeklyLectures.push({
+        weekday: parseInt(document.getElementById('lec_day').value, 10),
+        start_time,
+        title,
+        location: document.getElementById('lec_loc').value.trim(),
+        duration_minutes: 90
+      });
+      await fetch('/api/schedule', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(weeklyLectures) });
+      document.getElementById('lec_title').value = '';
+      loadSchedule();
+      loadEvents();
+    }
+
+    async function removeLecture(idx) {
+      weeklyLectures.splice(idx, 1);
+      await fetch('/api/schedule', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(weeklyLectures) });
+      loadSchedule();
+      loadEvents();
+    }
+
+    loadStatus();
+    loadEvents();
+    loadSchedule();
+  </script>
+</body>
+</html>
